@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>مات من الكشري</title>
+<style>
+html,body{margin:0;background:#1a1226;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:Tahoma,Arial,sans-serif;color:#fff;touch-action:none}
+canvas{image-rendering:pixelated;width:min(96vw,calc(88vh*1.6));aspect-ratio:16/10;background:#000;border:4px solid #f2b632;border-radius:6px}
+#pad{display:none;gap:10px;margin-top:8px}
+#pad button{font-size:28px;width:72px;height:60px;border-radius:12px;border:0;background:#f2b632;color:#222}
+@media (pointer:coarse){#pad{display:flex}}
+small{opacity:.6;margin-top:6px}
+</style></head><body>
+<canvas id="c" width="320" height="200"></canvas>
+<div id="pad"><button id="bl">◀</button><button id="br">▶</button><button id="bj">⬆</button></div>
+<small>الأسهم أو A/D للحركة · مسافة أو W للنط · R لإعادة المحاولة</small>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d');g.imageSmoothingEnabled=false;
+const T=16,W=320,H=200;
+// Levels: # ground, = platform, K koshary pit, o bread, E falafel enemy, F goal, P start, S spicy shatta (jump boost? no: speed) , . empty
+const LEVELS=[
+{name:'المرحلة ١: كشري وسط البلد',sky:['#f6c26b','#f08a5d'],goalText:'طبق كشري',tip:'ماتقعش في الكشري!',map:[
+"..............................................................",
+"..............................................................",
+"..............................................................",
+"..............................................................",
+".....................o.o...............o.o..............F....",
+"...................=====.............=====..............###..",
+".........o.o..........................................#####.",
+"..P.....=====.....E...........E.......o.........E.....#######",
+"#######KKKK#########KKK####.....#####KKKK#####....#####KKK####".padEnd(62,'#')
+]},
+{name:'المرحلة ٢: فول وطعمية',sky:['#8fd3e8','#f7e7a1'],goalText:'ساندوتش فول',tip:'الطعمية بتجري وراك!',map:[
+"..............................................................",
+"..............................................................",
+"..............................................................",
+"..............................................................",
+"...........o.o...........o.o.o...............o.o.........F...",
+"..........=====.........=======.............=====........###.",
+"......................................................o...####",
+"..P.....E.........E.....o.....E..........E.......E.....#######",
+"########KKK######KKKK####KKK#######KKKK#####KKK#####KK#######".padEnd(62,'#')
+]},
+{name:'المرحلة ٣: ملوخية ومحشي',sky:['#b79ced','#f4a6c0'],goalText:'حلة محشي',tip:'الجدة مستنياك على الغدا!',map:[
+"..............................................................",
+"..............................................................",
+"..............................................................",
+"...............o.o.o...................o.o.o.........F.......",
+"..............=======................=======........###......",
+".......o.o.........................o.o..............#####....",
+"......=====.......=====.....=====..=====..........#######....",
+"..P.........E.............E.......E.........E....#########...",
+"#####KKKK####KKKK####KKKK####KKK####KKKK####KKK####KKKK#######".padEnd(62,'#')
+]}];
+const DEATH=['مت من الكشري مش من الوحوش!','الكشري كسبك… والدقة والشطة كمان','ماما قالتلك ماتنطش فوق الكشري','الكشري مش بيرحم… حتى لو بدون تومية','وقعت في حلة كشري، بس اتحاسبت: ٣٥ جنيه','الطعمية جت من ورا… طلعت أسرع منك','أكلة تقيلة قبل النط، غلطتك'];
+let keys={},lvl=0,st='title',p,cam=0,score=0,coins,ens,msg='',msgT=0,deaths=0,t=0,total=0;
+addEventListener('keydown',e=>{keys[e.code]=1;if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();
+ if(e.code=='KeyR'&&st=='dead')load(lvl); act(e.code)});
+addEventListener('keyup',e=>keys[e.code]=0);
+function act(c){if(['Space','Enter','ArrowUp','KeyW'].includes(c)){if(st=='title'){lvl=0;score=0;deaths=0;load(0)}else if(st=='dead')load(lvl);else if(st=='win'){lvl++;if(lvl>=LEVELS.length){st='end'}else load(lvl)}else if(st=='end'){st='title'}}}
+for(const [id,k] of [['bl','ArrowLeft'],['br','ArrowRight'],['bj','Space']]){const b=document.getElementById(id);
+ b.addEventListener('touchstart',e=>{e.preventDefault();keys[k]=1;act(k)});b.addEventListener('touchend',e=>{e.preventDefault();keys[k]=0})}
+cv.addEventListener('pointerdown',()=>act('Space'));
+let map;
+function load(n){const L=LEVELS[n];map=L.map.map((r,i)=>r.padEnd(62,'.').split('').map(c=>i==8&&c=='.'?'K':c));ens=[];coins=0;
+ for(let y=0;y<map.length;y++)for(let x=0;x<62;x++){const c=map[y][x];
+  if(c=='P'){p={x:x*T,y:y*T-4,vx:0,vy:0,on:0,face:1,coy:0};map[y][x]='.'}
+  if(c=='E'){const okg=q=>map[y+1]&&map[y+1][q]=='#';let ex=-1;for(let d=0;d<8&&ex<0;d++)for(const q of [x+d,x-d])if(q>6&&okg(q-2)&&okg(q-1)&&okg(q)&&okg(q+1)&&okg(q+2)&&!ens.some(o=>Math.abs(o.x-q*T)<64)){ex=q;break}
+   if(ex>=0)ens.push({x:ex*T,y:y*T,vx:-.5,alive:1,x0:ex*T});map[y][x]='.'}}
+ // map rows: bottom row y=8 -> screen rows: shift down so ground at bottom
+ {let run=0;for(let x=0;x<62;x++){if(map[8][x]=='K'){run++;if(run>3)map[8][x]='#'}else run=0}}
+ cam=0;st='play';msg=L.tip;msgT=180;}
+const solid=(x,y)=>{const c=map[y]&&map[y][x];return c=='#'||c=='='||c=='F'&&false};
+const at=(px,py)=>{const x=Math.floor(px/T),y=Math.floor(py/T);if(x<0||x>=62)return'#';return(map[y]&&map[y][x])||'.'};
+const OFFY=40; // vertical offset so map (9 rows=144px) sits at bottom
+function step(){t++;const L=LEVELS[lvl];
+ const l=keys.ArrowLeft||keys.KeyA,r=keys.ArrowRight||keys.KeyD,j=keys.Space||keys.ArrowUp||keys.KeyW;
+ p.vx=(r?1:0)*2-(l?1:0)*2;if(p.vx)p.face=p.vx>0?1:-1;
+ p.coy=p.on?6:p.coy-1;
+ if(j&&p.coy>0&&!p.jh){p.vy=-5.3;p.coy=0;p.jh=1}if(!j)p.jh=0;
+ if(!j&&p.vy<-2.5)p.vy+=.5;
+ p.vy=Math.min(p.vy+.28,5);
+ // x move
+ p.x+=p.vx;const hw=5,top=p.y,bot=p.y+11;
+ for(const yy of [p.y+1,p.y+10]){const cx=p.vx>0?p.x+hw+3:p.x+3-hw+0;
+  const c=at(p.vx>0?p.x+11:p.x+3,yy-OFFY*0);if(c=='#'){p.x-=p.vx;break}}
+ if(p.x<0)p.x=0;
+ p.y+=p.vy;p.on=0;
+ if(p.vy>=0){for(const xx of [p.x+4,p.x+10]){const c=at(xx,p.y+12);if(c=='#'||(c=='='&&p.y+12-p.vy<=Math.floor((p.y+12)/T)*T+1)){p.y=Math.floor((p.y+12)/T)*T-12;p.vy=0;p.on=1;break}}}
+ else{for(const xx of [p.x+4,p.x+10]){if(at(xx,p.y)=='#'){p.y=Math.floor(p.y/T)*T+T;p.vy=0}}}
+ // pits: koshary
+ const feet=at(p.x+7,p.y+13);
+ if(p.y>8*T+8||(at(p.x+7,p.y+11)=='K')){die()}
+ // coins
+ for(const [xx,yy] of [[p.x+7,p.y+6]]){const cx=Math.floor(xx/T),cy=Math.floor(yy/T);if(map[cy]&&map[cy][cx]=='o'){map[cy][cx]='.';coins++;score+=10}}
+ // goal
+ if(at(p.x+7,p.y+6)=='F'){st='win';score+=100}
+ // enemies
+ for(const e of ens){if(!e.alive)continue;e.x+=e.vx;
+  const ahead=at(e.x+(e.vx>0?14:0),e.y+T+2);const wall=at(e.x+(e.vx>0?14:0),e.y+6);
+  if(ahead!='#'&&ahead!='='||wall=='#')e.vx=-e.vx;
+  if(Math.abs(e.x-p.x)<11&&Math.abs(e.y+2-p.y)<12){
+   if(p.vy>0&&p.y+8<e.y+6){e.alive=0;p.vy=-3.5;score+=25}else die('f')}}
+ cam=Math.max(0,Math.min(62*T-W,p.x-W/2));
+ if(msgT>0)msgT--;
+}
+function die(k){if(st!='play')return;st='dead';deaths++;msg=k=='f'?DEATH[5]:DEATH[Math.floor(Math.random()*5)];if(k!='f'&&Math.random()<.2)msg=DEATH[6]}
+function rect(c,x,y,w,h){g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)}
+function px(s,x,y,pal,sc=1){for(let j=0;j<s.length;j++)for(let i=0;i<s[j].length;i++){const c=pal[s[j][i]];if(c)rect(c,x+i*sc,y+j*sc,sc,sc)}}
+const PL=["..hhhh..",".hhhhhh.",".sssssss","sskssksss",".ssssss.","..wwww..",".wwwwww.",".wwwwww.",".bb..bb.","bb....bb"];
+const PLpal={h:'#2b1b17',s:'#e0a370',k:'#222',w:'#f5f5f5',b:'#2f6fb5'};
+const FAL=["..gggg..",".gggggg.","ggyggygg","gggggggg","ggkggkgg",".gggggg.","..gggg..",".dd..dd."];
+const FALp={g:'#7a4a1c',y:'#fff',k:'#111',d:'#4a2c10'};
+function drawTile(c,x,y,m){
+ if(c=='#'){rect('#b5651d',x,y,T,T);rect('#d98a3d',x,y,T,3);rect('#8a4a12',x+2,y+8,6,2);rect('#8a4a12',x+9,y+12,5,2)}
+ else if(c=='='){rect('#e8c07a',x,y,T,6);rect('#b88a3d',x,y+5,T,2)}
+ else if(c=='K'){ // koshary pit
+  rect('#6b2a12',x,y,T,T);rect('#c0392b',x,y,T,5);
+  for(let i=0;i<4;i++){rect('#e8d28a',x+1+i*4,y+(i%2),3,2)} // rice/macaroni
+  rect('#4a2c10',x+3,y+6,3,2);rect('#4a2c10',x+10,y+8,3,2);rect('#f2b632',x+7,y+3+Math.sin(t/8+x)*1,2,2);rect('#fff',x+5,y+10,2,2)}
+ else if(c=='o'){const b=Math.sin(t/10+x)*1.5;rect('#f2d28b',x+3,y+4+b,10,8);rect('#d7a64f',x+3,y+4+b,10,2);rect('#fff4d0',x+5,y+7+b,3,2)}
+ else if(c=='F'){rect('#fff',x,y,T,T);rect('#c0392b',x+1,y+4,14,8);rect('#e8d28a',x+3,y+2,10,3);rect('#7a4a1c',x+5,y+1,3,2);rect('#f2b632',x+6,y,4,2)}
+}
+function draw(){const L=LEVELS[lvl]||LEVELS[0];
+ const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,L.sky[0]);gr.addColorStop(1,L.sky[1]);g.fillStyle=gr;g.fillRect(0,0,W,H);
+ if(st=='title'){g.fillStyle='#1a1226';g.fillRect(0,0,W,H);
+  g.textAlign='center';g.fillStyle='#f2b632';g.font='bold 30px Tahoma,Arial';g.fillText('مات من الكشري',160,70);
+  g.fillStyle='#fff';g.font='12px Tahoma,Arial';g.fillText('لعبة بكسل مصرية: الكشري هو الوحش الحقيقي',160,95);
+  px(PL,140,115,PLpal,3);px(FAL,200,119,FALp,3);
+  g.fillStyle='#f2b632';g.font='12px Tahoma,Arial';if(t++%60<40)g.fillText('اضغط مسافة أو المس الشاشة للبدء',160,170);return}
+ // pyramids bg
+ g.fillStyle='rgba(120,70,20,.35)';for(let i=0;i<4;i++){const bx=i*130-cam*.3%130;g.beginPath();g.moveTo(bx,150);g.lineTo(bx+40,95);g.lineTo(bx+80,150);g.fill()}
+ g.save();g.translate(-Math.round(cam),OFFY+ (H-OFFY-9*T-OFFY>0?0:0));
+ const y0=H-9*T-0;g.restore();g.save();g.translate(-Math.round(cam),H-9*T);
+ for(let y=0;y<9;y++)for(let x=Math.floor(cam/T);x<Math.min(62,Math.floor(cam/T)+22);x++){const c=map[y][x];if(c!='.')drawTile(c,x*T,y*T)}
+ for(const e of ens)if(e.alive)px(FAL,e.x+4,e.y+6+(Math.floor(t/10)%2),FALp,1.5>0?1:1);
+ if(st!='dead'){g.save();g.translate(Math.round(p.x+7),0);g.scale(p.face,1);px(PL,-4,Math.round(p.y)+2,PLpal);g.restore()}
+ g.restore();
+ // HUD
+ g.textAlign='right';g.fillStyle='#fff';g.font='bold 11px Tahoma,Arial';g.fillText(L.name,W-6,13);
+ g.textAlign='left';g.fillText('عيش '+coins+'  ·  نقاط '+score+'  ·  موتات '+deaths,6,13);
+ if(msgT>0&&st=='play'){g.textAlign='center';g.fillStyle='rgba(0,0,0,.55)';g.fillRect(60,28,200,18);g.fillStyle='#fff';g.fillText(msg,160,41)}
+ if(st=='dead'){g.fillStyle='rgba(60,10,10,.78)';g.fillRect(0,0,W,H);g.textAlign='center';g.fillStyle='#ffd27a';g.font='bold 16px Tahoma,Arial';g.fillText(msg,160,92);g.fillStyle='#fff';g.font='12px Tahoma,Arial';g.fillText('مسافة أو R للمحاولة تاني',160,120)}
+ if(st=='win'){g.fillStyle='rgba(20,60,20,.8)';g.fillRect(0,0,W,H);g.textAlign='center';g.fillStyle='#ffd27a';g.font='bold 18px Tahoma,Arial';g.fillText('وصلت لـ'+L.goalText+'!',160,92);g.fillStyle='#fff';g.font='12px Tahoma,Arial';g.fillText('مسافة للمرحلة اللي بعدها',160,120)}
+ if(st=='end'){g.fillStyle='#1a1226';g.fillRect(0,0,W,H);g.textAlign='center';g.fillStyle='#f2b632';g.font='bold 20px Tahoma,Arial';g.fillText('خلصت اللعبة! بالهنا والشفا',160,80);g.fillStyle='#fff';g.font='13px Tahoma,Arial';g.fillText('نقاطك '+score+' · موتات '+deaths,160,108);g.fillText('(مات من الكشري… بس عاش في الآخر)',160,130)}
+}
+function loop(){if(st=='play')step();else t++;draw();requestAnimationFrame(loop)}
+loop();
+window.__g={step,get st(){return st},get p(){return p},get lvl(){return lvl},load,keys,get score(){return score}};
+</script></body></html>
